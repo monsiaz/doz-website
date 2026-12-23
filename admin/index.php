@@ -1,9 +1,27 @@
 <?php
 session_start();
 
-// Configuration
-define('ADMIN_PASSWORD', 'REMOVED'); // À changer après premier test
 define('DATA_DIR', __DIR__ . '/../data/');
+
+// Le hash vient de l'environnement ou d'un fichier placé hors du dépôt, au-dessus de la racine web.
+function admin_password_hash(): ?string {
+    $hash = getenv('DOZ_ADMIN_PASSWORD_HASH');
+    if ($hash) {
+        return $hash;
+    }
+    $configFile = dirname(__DIR__, 2) . '/doz-admin-config.php';
+    if (is_file($configFile)) {
+        $config = require $configFile;
+        return $config['admin_password_hash'] ?? null;
+    }
+    return null;
+}
+
+$adminPasswordHash = admin_password_hash();
+if (!$adminPasswordHash) {
+    http_response_code(503);
+    exit('Admin indisponible : DOZ_ADMIN_PASSWORD_HASH absent. Voir admin/config.example.php.');
+}
 
 // Logout
 if (isset($_GET['logout'])) {
@@ -14,7 +32,8 @@ if (isset($_GET['logout'])) {
 
 // Login
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['password'])) {
-    if ($_POST['password'] === ADMIN_PASSWORD) {
+    if (password_verify($_POST['password'], $adminPasswordHash)) {
+        session_regenerate_id(true);
         $_SESSION['logged_in'] = true;
     }
 }
